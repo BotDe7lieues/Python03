@@ -4,14 +4,13 @@ import random
 import typing
 
 names = ["bob", "dylan", "charlie", "alice"]
-actions = ["run", "eat", "sleep", "move", "grab", "swim", "release"]
+actions = ["run", "eat", "sleep", "move", "grab", "swim", "release", "climb"]
 
 
 # les générateurs économisent de la mémoire, car ils génèrent des valeurs à la
 # volée au lieu de tout stocker en mémoire.
 # Comme la fonction utilise yield (et non return), son type de retour est
-# signifie : « produit des tuple[str, str], ne reçoit rien par .send(),
-# et ne renvoie rien à la fin »).
+# typing.Generator[YieldType, SendType, ReturnType]
 def gen_event() -> typing.Generator[tuple[str, str], None, None]:
     while True:
         name = random.choice(names)
@@ -20,29 +19,47 @@ def gen_event() -> typing.Generator[tuple[str, str], None, None]:
         yield event
 
 
-# tout ca C'EST DE LA MERDE
-def consume_event(euh: list) -> typing.Generator[tuple[str, str], None, None]:
-    ca_degage = random.choice(euh)
-    print("ca degage:", ca_degage)
-    return ca_degage
+def consume_event(
+        euh: list[tuple[str, str]],
+) -> typing.Generator[tuple[str, str], None, None]:
+    while len(euh) > 0:
+        bye_bye = random.choice(euh)
+        euh.remove(bye_bye)
+        yield bye_bye
 
 
 def main() -> None:
     print("=== Game Data Stream Processor ===")
+    # En Python, dès qu'une fonction contient yield, appeler gen_event()
+    # n'exécute pas le corps de la fonction. Elle rend un objet "en pause
+    # au point de départ."
+
+    # gen_event() ne retourne pas directement le premier tuple
+    # il retourne l'objet générateur (<generator object gen_event at 0x...>)
+    # C'est une structure en mémoire qui contient le contexte d'exécution:
+    # où l'exécution s'est arrêtée, les valeurs actuelles des var locales
+    # (pas comme avec un return qui termine la fonction et del les var loc.)
+    stream = gen_event()
+    print(f"Stream has been initialised: {stream}")
     for _ in range(1000):
-        stream = gen_event()
+        event = next(stream)
         print(f"Event {_}: ", end="")
-        print(f"Player {next(stream)[0]} did action {next(stream)[1]}")
-    euh: list = []
+        # next va demander de run jusqu'au prochain yield
+        print(f"Player {event[0]} did action {event[1]}")
+    euh: list[tuple[str, str]] = []
     print()
     for _ in range(10):
-        stream = gen_event()
-        # j'ai pas tout compris, pk les []]
+        # l'opérateur + entre deux listes concatène deux listes
+        # next(stream) donne un tuple. En ajoutant des crochets, je créé une
+        # petite list d'un seul éléments. J'aurais pu utiliser .append aussi
         euh = euh + [next(stream)]
-        next(stream)
     print(f"Built list of 10 events: {euh}")
-    # aled
-    consume_event(euh)
+    stream2 = consume_event(euh)
+    # tant que next(stream2) produit un yield sans lever StopIteration
+    # avec ma boucle for, pas besoin d'appeler next ;)
+    for x in stream2:
+        print("Got event from list: ", x)
+        print("Remains in list: ", euh)
 
 
 if __name__ == "__main__":
